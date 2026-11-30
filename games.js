@@ -44,5 +44,11 @@ const GAMES = [
     file: "games/saucer-storm.html",
     description: "A fleet of saucers is coming down. Shoot them before they land.",
     controls: "Left and right arrows to move, space to shoot"
+  },
+  {
+    title: "Brick Breaker",
+    file: "games/brick-breaker.html",
+    description: "Bounce the ball off your paddle and clear every brick. Each level gets faster.",
+    controls: "Left and right arrows or the mouse, space to launch"
   }
 ];

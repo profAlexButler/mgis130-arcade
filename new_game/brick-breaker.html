@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brick Breaker</title>
+  <style>
+    body { margin: 0; background: #12101f; color: #f2f0ff; font-family: "Courier New", monospace; text-align: center; }
+    h1 { color: #ff5fd2; margin: 16px 0 4px; }
+    #hud { margin-bottom: 8px; }
+    canvas { background: #1e1a33; border: 2px solid #4de8ff; border-radius: 8px; max-width: 95vw; }
+    .back { position: fixed; left: 10px; bottom: 10px; color: #fff; background: rgba(0,0,0,.6); padding: 6px 10px; border-radius: 6px; text-decoration: none; font: 14px Arial, sans-serif; }
+  </style>
+</head>
+<body>
+  <a class="back" href="../index.html">&larr; Back to the arcade</a>
+  <h1>BRICK BREAKER</h1>
+  <div id="hud">Score: <span id="score">0</span> &nbsp; Lives: <span id="lives">3</span> &nbsp; Level: <span id="level">1</span> &nbsp; Best: <span id="best">0</span></div>
+  <canvas id="game" width="480" height="560"></canvas>
+  <p>Left and right arrows, or move the mouse. Press space to start.</p>
+
+  <script>
+    // ----- Settings (easy to change) -----
+    const START_LIVES = 3;
+    const BALL_SPEED = 5;          // how fast the ball moves at level 1
+    const PADDLE_WIDTH = 80;
+    const ROWS_OF_BRICKS = 5;
+    const BRICK_COLORS = ["#ff5fd2", "#ff9de6", "#4de8ff", "#9ff3ff", "#f2f0ff"];
+
+    // ----- Setup -----
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const COLS = 8;
+    const BRICK_W = 52;
+    const BRICK_H = 18;
+    const GAP = 6;
+    const TOP = 60;
+    const LEFT = (canvas.width - (COLS * BRICK_W + (COLS - 1) * GAP)) / 2;
+
+    let paddle, ball, bricks, score, lives, level, best, running, over, ballStuck;
+    let keys = {};
+    best = 0;
+
+    function buildBricks() {
+      bricks = [];
+      for (let r = 0; r < ROWS_OF_BRICKS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          bricks.push({
+            x: LEFT + c * (BRICK_W + GAP),
+            y: TOP + r * (BRICK_H + GAP),
+            color: BRICK_COLORS[r % BRICK_COLORS.length],
+            points: (ROWS_OF_BRICKS - r) * 10,
+            alive: true
+          });
+        }
+      }
+    }
+
+    function resetBall() {
+      ballStuck = true;
+      ball = { x: paddle.x + paddle.w / 2, y: paddle.y - 8, r: 7, dx: 0, dy: 0 };
+    }
+
+    function launchBall() {
+      const speed = BALL_SPEED + (level - 1) * 0.6;
+      const angle = (Math.random() * 0.6 - 0.3); // a little left or right
+      ball.dx = speed * Math.sin(angle);
+      ball.dy = -speed * Math.cos(angle);
+      ballStuck = false;
+    }
+
+    function reset() {
+      paddle = { x: canvas.width / 2 - PADDLE_WIDTH / 2, y: canvas.height - 30, w: PADDLE_WIDTH, h: 12 };
+      score = 0;
+      lives = START_LIVES;
+      level = 1;
+      over = false;
+      buildBricks();
+      resetBall();
+      updateHud();
+    }
+
+    function updateHud() {
+      document.getElementById("score").textContent = score;
+      document.getElementById("lives").textContent = lives;
+      document.getElementById("level").textContent = level;
+      document.getElementById("best").textContent = best;
+    }
+
+    function start() {
+      reset();
+      running = true;
+      launchBall();
+    }
+
+    // ----- Controls -----
+    document.addEventListener("keydown", function (e) {
+      if (e.key === " ") {
+        e.preventDefault();
+        if (!running) start();
+        else if (ballStuck) launchBall();
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.preventDefault();
+      keys[e.key] = true;
+    });
+    document.addEventListener("keyup", function (e) { keys[e.key] = false; });
+
+    canvas.addEventListener("mousemove", function (e) {
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = (e.clientX - rect.left) * (canvas.width / rect.width);
+      paddle.x = mouseX - paddle.w / 2;
+    });
+    canvas.addEventListener("click", function () {
+      if (!running) start();
+      else if (ballStuck) launchBall();
+    });
+
+    // ----- Game rules -----
+    function update() {
+      // Move the paddle with the keys
+      if (keys.ArrowLeft) paddle.x -= 7;
+      if (keys.ArrowRight) paddle.x += 7;
+      paddle.x = Math.max(0, Math.min(canvas.width - paddle.w, paddle.x));
+
+      // Ball waits on the paddle until launched
+      if (ballStuck) {
+        ball.x = paddle.x + paddle.w / 2;
+        ball.y = paddle.y - ball.r - 1;
+        return;
+      }
+
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      // Walls
+      if (ball.x - ball.r < 0) { ball.x = ball.r; ball.dx = Math.abs(ball.dx); }
+      if (ball.x + ball.r > canvas.width) { ball.x = canvas.width - ball.r; ball.dx = -Math.abs(ball.dx); }
+      if (ball.y - ball.r < 0) { ball.y = ball.r; ball.dy = Math.abs(ball.dy); }
+
+      // Paddle: where the ball hits sets the bounce angle
+      if (ball.dy > 0 &&
+          ball.y + ball.r >= paddle.y && ball.y + ball.r <= paddle.y + paddle.h + 6 &&
+          ball.x >= paddle.x - ball.r && ball.x <= paddle.x + paddle.w + ball.r) {
+        const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2); // -1 to 1
+        const speed = Math.hypot(ball.dx, ball.dy);
+        const angle = Math.max(-1, Math.min(1, hit)) * 1.05;
+        ball.dx = speed * Math.sin(angle);
+        ball.dy = -speed * Math.cos(angle);
+        ball.y = paddle.y - ball.r;
+      }
+
+      // Bricks
+      for (const b of bricks) {
+        if (!b.alive) continue;
+        if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + BRICK_W &&
+            ball.y + ball.r > b.y && ball.y - ball.r < b.y + BRICK_H) {
+          b.alive = false;
+          score += b.points;
+          // Bounce off the side that was hit
+          const fromSide = Math.min(Math.abs(ball.x - b.x), Math.abs(ball.x - (b.x + BRICK_W))) <
+                           Math.min(Math.abs(ball.y - b.y), Math.abs(ball.y - (b.y + BRICK_H)));
+          if (fromSide) ball.dx = -ball.dx; else ball.dy = -ball.dy;
+          updateHud();
+          break;
+        }
+      }
+
+      // Cleared the board: next level, a little faster
+      if (bricks.every(function (b) { return !b.alive; })) {
+        level++;
+        buildBricks();
+        resetBall();
+        updateHud();
+      }
+
+      // Missed the ball
+      if (ball.y - ball.r > canvas.height) {
+        lives--;
+        if (lives <= 0) {
+          running = false;
+          over = true;
+          best = Math.max(best, score);
+        } else {
+          resetBall();
+        }
+        updateHud();
+      }
+    }
+
+    // ----- Drawing -----
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      bricks.forEach(function (b) {
+        if (!b.alive) return;
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x, b.y, BRICK_W, BRICK_H);
+      });
+
+      ctx.fillStyle = "#4de8ff";
+      ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+
+      ctx.fillStyle = "#ff5fd2";
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      if (running && ballStuck) {
+        ctx.fillStyle = "#f2f0ff";
+        ctx.font = "16px Courier New";
+        ctx.fillText("Press space or click to launch", canvas.width / 2, canvas.height / 2 + 60);
+      }
+
+      if (!running) {
+        ctx.fillStyle = "rgba(18,16,31,.75)";
+        ctx.fillRect(0, canvas.height / 2 - 50, canvas.width, 90);
+        ctx.fillStyle = "#ff5fd2";
+        ctx.font = "28px Courier New";
+        ctx.fillText(over ? "GAME OVER - " + score : "BRICK BREAKER", canvas.width / 2, canvas.height / 2 - 18);
+        ctx.fillStyle = "#f2f0ff";
+        ctx.font = "18px Courier New";
+        ctx.fillText("Press space or click to play", canvas.width / 2, canvas.height / 2 + 16);
+      }
+    }
+
+    function loop() {
+      if (running) update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    reset();
+    running = false;
+    loop();
+  </script>
+</body>
+</html>
